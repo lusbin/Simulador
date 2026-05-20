@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Simulación EPS - Modelo M/M/7</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="app">
+    <section class="controls" aria-label="Parámetros de simulación">
+        <div class="title-block">
+            <p>EPS Sanitas - hora pico</p>
+            <h1>Simulación de atención al cliente</h1>
+            <span>Modelo de colas M/M/s con prioridad C1-C5 y disciplina FIFO por clase.</span>
+        </div>
+
+        <form id="simulationForm" class="form-grid">
+            <label>
+                Clientes que llegan
+                <input id="totalClients" type="number" min="1" max="500" value="74">
+            </label>
+            <label>
+                Duración observada (min)
+                <input id="duration" type="number" min="5" max="480" value="60">
+            </label>
+            <label>
+                Servidores / ventanillas
+                <input id="servers" type="number" min="1" max="14" value="7">
+            </label>
+            <label>
+                Tiempo medio de atención (min)
+                <input id="serviceMean" type="number" min="1" max="60" step="0.1" value="6.5">
+            </label>
+            <label>
+                Velocidad visual
+                <select id="speed">
+                    <option value="900">Pausada</option>
+                    <option value="520" selected>Normal</option>
+                    <option value="180">Rápida</option>
+                    <option value="60">Muy rápida</option>
+                </select>
+            </label>
+            <label>
+                Semilla
+                <input id="seed" type="number" min="1" max="999999" value="2026">
+            </label>
+            <div class="distribution-mode" aria-label="Modo de distribución">
+                <span>Modo de distribución</span>
+                <label><input name="distributionMode" type="radio" value="manual" checked> Manual</label>
+                <label><input name="distributionMode" type="radio" value="random"> Aleatoria</label>
+            </div>
+            <div class="priority-inputs" aria-label="Distribución por prioridad">
+                <span>Distribución de usuarios <strong id="manualTotal">74/74</strong></span>
+                <label>C1 preferencial <input id="p1" type="number" min="0" max="500" value="8"></label>
+                <label>C2 prioritaria <input id="p2" type="number" min="0" max="500" value="11"></label>
+                <label>C3 menores <input id="p3" type="number" min="0" max="500" value="9"></label>
+                <label>C4 trámites simples <input id="p4" type="number" min="0" max="500" value="32"></label>
+                <label>C5 complejos <input id="p5" type="number" min="0" max="500" value="14"></label>
+            </div>
+            <div class="actions">
+                <button type="submit">Iniciar simulación</button>
+                <button id="pauseBtn" type="button" disabled>Pausar</button>
+                <button id="resetBtn" type="button">Reiniciar</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="dashboard" aria-label="Panel de simulación">
+        <div class="metrics">
+            <article>
+                <span>Tiempo simulado</span>
+                <strong id="clock">0.0 min</strong>
+            </article>
+            <article>
+                <span>En cola</span>
+                <strong id="queueCount">0</strong>
+            </article>
+            <article>
+                <span>Atendidos</span>
+                <strong id="servedCount">0</strong>
+            </article>
+            <article>
+                <span>Espera promedio</span>
+                <strong id="avgWait">0.0 min</strong>
+            </article>
+            <article>
+                <span>Tiempo total promedio</span>
+                <strong id="avgSystem">0.0 min</strong>
+            </article>
+            <article>
+                <span>Uso servidores</span>
+                <strong id="utilization">0%</strong>
+            </article>
+        </div>
+
+        <section class="three-panel" aria-label="Simulación 3D de la cola">
+            <div class="three-heading">
+                <h2>Vista 3D de atención</h2>
+                <span>Motor de eventos discretos tipo SimPy sincronizado con la simulación principal</span>
+            </div>
+            <div class="three-stage">
+                <canvas id="queue3dCanvas"></canvas>
+                <div class="three-legend" aria-hidden="true">
+                    <span><i class="dot c1"></i>C1</span>
+                    <span><i class="dot c2"></i>C2</span>
+                    <span><i class="dot c3"></i>C3</span>
+                    <span><i class="dot c4"></i>C4</span>
+                    <span><i class="dot c5"></i>C5</span>
+                </div>
+                <p id="threeFallback" class="three-fallback">La vista 3D se activa cuando Three.js está disponible.</p>
+            </div>
+        </section>
+
+        <div class="simulation-stage">
+            <div class="lane arrivals">
+                <h2>Llegadas</h2>
+                <div id="incoming" class="incoming-list"></div>
+            </div>
+
+            <div class="lane queue-lane">
+                <h2>Fila de espera</h2>
+                <div id="queue" class="queue"></div>
+            </div>
+
+            <div class="servers-wrap">
+                <h2>Ventanillas</h2>
+                <div id="serversGrid" class="servers-grid"></div>
+            </div>
+
+            <div class="lane exit-lane">
+                <h2>Salida</h2>
+                <div id="completed" class="completed-list"></div>
+            </div>
+        </div>
+
+        <div class="lower-panel">
+            <section>
+                <h2>Eventos</h2>
+                <ol id="eventLog" class="event-log"></ol>
+            </section>
+            <section>
+                <h2>Resumen por prioridad</h2>
+                <div id="prioritySummary" class="summary-grid"></div>
+            </section>
+        </div>
+
+        <section class="report-panel">
+            <div class="report-heading">
+                <h2>Informe final de clientes atendidos</h2>
+                <button id="downloadReportBtn" type="button" disabled>Descargar Excel</button>
+            </div>
+            <div id="reportSummary" class="report-summary"></div>
+            <div id="reportDiagnosis" class="report-diagnosis"></div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Cliente</th>
+                        <th>Clase</th>
+                        <th>Tipo de usuario</th>
+                        <th>Llegada</th>
+                        <th>Atención</th>
+                        <th>Salida</th>
+                        <th>Espera</th>
+                        <th>Servicio</th>
+                        <th>Total sistema</th>
+                        <th>Servidor</th>
+                    </tr>
+                    </thead>
+                    <tbody id="reportBody">
+                    <tr><td colspan="10">El informe se completa al terminar la simulación.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
